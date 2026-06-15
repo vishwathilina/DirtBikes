@@ -45,6 +45,22 @@ coverage/
 .DS_Store
 Thumbs.db
 
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+infra/terraform/backend.hcl
+infra/terraform/terraform.tfvars
+infra/terraform/*.auto.tfvars
+
 # Vercel / deployment
 .vercel/
 

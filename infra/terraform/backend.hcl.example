@@ -1,0 +1,9 @@
+# Copy to backend.hcl and fill real values after running bootstrap/:
+#   cp backend.hcl.example backend.hcl
+#   terraform init -backend-config=backend.hcl
+
+bucket         = "YOUR_TFSTATE_BUCKET"
+key            = "oldtrailbikes/production/terraform.tfstate"
+region         = "us-east-1"
+dynamodb_table = "YOUR_TFSTATE_LOCK_TABLE"
+encrypt        = true

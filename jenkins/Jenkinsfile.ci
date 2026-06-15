@@ -1,0 +1,182 @@
+// Jenkins Pipeline 1 — CI: build, lint, SonarQube, Trivy, push image to ECR
+//
+// Create a Multibranch / Pipeline job pointing at this file:
+//   Script Path: jenkins/Jenkinsfile.ci
+//
+// Required Jenkins plugins: NodeJS, Docker Pipeline, SonarQube Scanner,
+// Warnings Next Generation (optional), Pipeline: AWS Steps (or use aws cli).
+//
+// Credentials / config expected:
+//   - aws-deploy          (AWS Credentials) — ECR push
+//   - SonarQube server named "SonarQube" in Manage Jenkins → System
+//   - sonar-token         (Secret text) if your scanner needs an explicit token
+//   - NodeJS tool named "Node20"
+//
+// Optional job parameters are defined below.
+
+pipeline {
+  agent any
+
+  options {
+    timestamps()
+    disableConcurrentBuilds()
+    buildDiscarder(logRotator(numToKeepStr: '20'))
+    timeout(time: 45, unit: 'MINUTES')
+  }
+
+  parameters {
+    booleanParam(name: 'PUSH_IMAGE', defaultValue: true, description: 'Push image to ECR after Trivy passes')
+    string(name: 'AWS_REGION', defaultValue: 'us-east-1', description: 'AWS region for ECR')
+    string(name: 'ECR_REPOSITORY', defaultValue: 'oldtrailbikes-api', description: 'ECR repository name')
+  }
+
+  environment {
+    AWS_REGION     = "${params.AWS_REGION}"
+    ECR_REPOSITORY = "${params.ECR_REPOSITORY}"
+    BACKEND_DIR    = 'backend'
+    FRONTEND_DIR   = 'frontend'
+  }
+
+  stages {
+    stage('Checkout') {
+      steps {
+        checkout scm
+      }
+    }
+
+    stage('Backend: install & quality') {
+      tools { nodejs 'Node20' }
+      steps {
+        dir(env.BACKEND_DIR) {
+          sh 'npm ci'
+          sh 'npm run prisma:generate'
+          sh 'npm run lint'
+          sh 'npm run build'
+        }
+      }
+    }
+
+    stage('Frontend: install & quality') {
+      tools { nodejs 'Node20' }
+      environment {
+        NEXT_PUBLIC_API_URL = 'http://localhost:4000/api/v1'
+      }
+      steps {
+        dir(env.FRONTEND_DIR) {
+          sh '''
+            if command -v pnpm >/dev/null 2>&1; then
+              pnpm install --frozen-lockfile || pnpm install
+              pnpm lint
+              pnpm build
+            else
+              npm ci || npm install
+              npm run lint
+              npm run build
+            fi
+          '''
+        }
+      }
+    }
+
+    stage('SonarQube') {
+      steps {
+        withSonarQubeEnv('SonarQube') {
+          sh '''
+            if command -v sonar-scanner >/dev/null 2>&1; then
+              sonar-scanner
+            else
+              npx --yes sonarqube-scanner
+            fi
+          '''
+        }
+      }
+    }
+
+    stage('SonarQube quality gate') {
+      steps {
+        timeout(time: 10, unit: 'MINUTES') {
+          waitForQualityGate abortPipeline: true
+        }
+      }
+    }
+
+    stage('Docker build') {
+      steps {
+        withCredentials([[$class: 'AmazonWebServicesCredentialsBinding', credentialsId: 'aws-deploy']]) {
+          script {
+            env.IMAGE_TAG = (env.GIT_COMMIT ?: env.BUILD_NUMBER).take(8)
+            env.ACCOUNT_ID = sh(
+              script: 'aws sts get-caller-identity --query Account --output text',
+              returnStdout: true
+            ).trim()
+            env.ECR_REGISTRY = "${env.ACCOUNT_ID}.dkr.ecr.${env.AWS_REGION}.amazonaws.com"
+            env.IMAGE_URI = "${env.ECR_REGISTRY}/${env.ECR_REPOSITORY}:${env.IMAGE_TAG}"
+            env.IMAGE_URI_LATEST = "${env.ECR_REGISTRY}/${env.ECR_REPOSITORY}:latest"
+          }
+        }
+        dir(env.BACKEND_DIR) {
+          sh 'docker build -t "$IMAGE_URI" -t "$IMAGE_URI_LATEST" .'
+        }
+      }
+    }
+
+    stage('Trivy filesystem') {
+      steps {
+        sh '''
+          docker run --rm -v "$PWD:/src" aquasec/trivy:latest fs \
+            --severity CRITICAL,HIGH \
+            --exit-code 1 \
+            --ignore-unfixed \
+            --scanners vuln,secret,misconfig \
+            /src/backend
+        '''
+      }
+    }
+
+    stage('Trivy image') {
+      steps {
+        sh '''
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:latest image \
+            --severity CRITICAL,HIGH \
+            --exit-code 1 \
+            --ignore-unfixed \
+            "$IMAGE_URI"
+        '''
+      }
+    }
+
+    stage('Push to ECR') {
+      when {
+        allOf {
+          expression { return params.PUSH_IMAGE }
+          anyOf {
+            branch 'main'
+            branch 'master'
+            buildingTag()
+          }
+        }
+      }
+      steps {
+        withCredentials([[$class: 'AmazonWebServicesCredentialsBinding', credentialsId: 'aws-deploy']]) {
+          sh '''
+            aws ecr get-login-password --region "$AWS_REGION" \
+              | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+            docker push "$IMAGE_URI"
+            docker push "$IMAGE_URI_LATEST"
+          '''
+        }
+      }
+    }
+  }
+
+  post {
+    success {
+      echo "CI OK — image ${env.IMAGE_URI ?: '(not built/pushed)'}"
+      echo "Run Jenkinsfile.cd (provision/deploy) with IMAGE_TAG=${env.IMAGE_TAG}"
+    }
+    always {
+      cleanWs(deleteDirs: true, notFailBuild: true)
+    }
+  }
+}

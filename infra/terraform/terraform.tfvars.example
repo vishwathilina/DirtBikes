@@ -1,11 +1,30 @@
-aws_region   = "us-east-1"
-instance_type = "t3.micro"
-key_name      = "CHANGE_ME_KEY_PAIR"
-ssh_cidr      = "0.0.0.0/0"
-app_port      = 4000
-app_cidr      = "0.0.0.0/0"
-app_dir       = "/opt/oldtrailbikes"
+aws_region     = "us-east-1"
+project_name   = "oldtrailbikes"
+environment    = "production"
+vpc_cidr       = "10.40.0.0/16"
+instance_type  = "t3.small"
+
+# Prefer SSM Session Manager (leave key_name empty).
+# To enable SSH instead:
+# key_name = "my-keypair"
+# ssh_cidr = "203.0.113.10/32"
+key_name = ""
+ssh_cidr = ""
+
+app_port           = 4000
+health_check_path  = "/api/v1/health"
+ssm_parameter_path = "/oldtrailbikes/production"
+
+# Public internet → ALB. Tighten if you use a VPN/office IP.
+allowed_ingress_cidrs = ["0.0.0.0/0"]
+
+# Optional ACM cert in the same region for HTTPS on the ALB:
+# acm_certificate_arn = "arn:aws:acm:us-east-1:123456789012:certificate/...."
+acm_certificate_arn = ""
+
+# Leave empty; Jenkins CD deploys the image after build.
+desired_image_uri = ""
+
 tags = {
-  Environment = "staging"
-  Project     = "oldtrailbikes"
+  Owner = "platform"
 }

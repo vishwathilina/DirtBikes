@@ -4,15 +4,12 @@ terraform {
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = ">= 5.0"
+      version = ">= 5.40"
     }
   }
 
-  backend "s3" {
-    bucket         = "TFSTATE_BUCKET"
-    key            = "oldtrailbikes/terraform.tfstate"
-    region         = "us-east-1"
-    dynamodb_table = "TFSTATE_LOCK_TABLE"
-    encrypt        = true
-  }
+  # Partial config — pass real values via:
+  #   terraform init -backend-config=backend.hcl
+  # See backend.hcl.example (create bucket/lock table with bootstrap/ first).
+  backend "s3" {}
 }
