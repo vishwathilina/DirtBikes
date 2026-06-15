@@ -9,10 +9,10 @@ terraform {
   }
 
   backend "s3" {
-    bucket         = "CHANGE_ME_TFSTATE_BUCKET"
+    bucket         = "TFSTATE_BUCKET"
     key            = "oldtrailbikes/terraform.tfstate"
     region         = "us-east-1"
-    dynamodb_table = "CHANGE_ME_TFSTATE_LOCK_TABLE"
+    dynamodb_table = "TFSTATE_LOCK_TABLE"
     encrypt        = true
   }
 }

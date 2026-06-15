@@ -6,10 +6,12 @@
 /* Class-based dark mode (next-themes sets `dark` on <html>) */
 @custom-variant dark (&:where(.dark, .dark *));
 
+
 /* ─── OldTrailBikes — aggressive race UI + light / dark surfaces ───────────── */
 :root {
   --brand-red: #e51b23;
   --brand-orange: #f59e0b;
+  --brand-blue: #171d3c;
   --brand-dark: #111827;
 
   /* OTB semantic surfaces (light = white-forward) */

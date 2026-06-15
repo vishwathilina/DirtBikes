@@ -3,7 +3,7 @@
     <td valign="top">
       <img src="frontend/public/logo.png" alt="OldTrailBikes Logo" width="200"/>
     </td>
-    <td valign="top">
+    <td valign="top"> 
       <h1>OldTrailBikes Sri Lanka</h1>
       <p>Dirt-bike workshop management, peer-to-peer marketplace, and multi-vendor parts store — bilingual (Sinhala / English) from a Next.js dashboard backed by an Express + Prisma API.</p>
       <p>This repository supports two runtime models:</p>
